@@ -1,0 +1,101 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>King and Queen Vote</title>
+<style>
+body{font:16px sans-serif;max-width:520px;margin:auto;padding:16px;background:#fffaf0;color:#222}
+.card{display:block;border:2px solid #ddd;border-radius:12px;padding:10px;margin:10px 0;text-align:center}
+.card img{width:100%;max-height:320px;object-fit:contain}
+.card:has(:checked){border-color:#c58f00;background:#fff0c2}
+button,input[type=text],select{width:100%;padding:12px;margin:6px 0;font:inherit;box-sizing:border-box}
+li{margin:6px 0}
+</style></head><body>
+<h1>👑 King and Queen</h1>
+<p id="msg"></p>
+<button id="login">Sign in with Google</button>
+<div id="form" hidden>
+  <input id="name" type="text" maxlength="50" placeholder="Your name">
+  <select id="year"><option value="">Your year</option><option>1st year</option><option>2nd year</option><option>3rd year</option><option>4th year</option><option>5th year</option></select>
+  <h2>King</h2><div id="king"></div>
+  <h2>Queen</h2><div id="queen"></div>
+  <button id="send">Submit vote</button>
+</div>
+<div id="admin" hidden><h2>Results</h2><ul id="res"></ul><h2>Log</h2><ul id="log"></ul></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// 1. Paste your Firebase config here
+const config = { apiKey:"AIzaSyAe27WwELzMX_WmbJYH2VKuv06mFWB-Zew", authDomain:"vote-testing-749f7.firebaseapp.com", projectId:"vote-testing-749f7", appId:"1:122711361635:web:2dafc1b229ee58d7731056" };
+// 2. Your Gmail (sees results and log)
+const ADMIN = "saikaungsaikaung5@gmail.com";
+// 3. Candidates (photo files go in the same folder)
+const people = {
+  king: [
+    { name:"King candidate 1", born:"1 January 2006", photo:"king1.jpg" },
+    { name:"King candidate 2", born:"2 February 2006", photo:"king2.jpg" }
+  ],
+  queen: [
+    { name:"Queen candidate 1", born:"3 March 2006", photo:"queen1.jpg" },
+    { name:"Queen candidate 2", born:"4 April 2006", photo:"queen2.jpg" }
+  ]
+};
+
+firebase.initializeApp(config);
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = id => document.getElementById(id);
+const make = (tag, text) => { const e = document.createElement(tag); e.textContent = text || ""; return e; };
+const say = t => $("msg").textContent = t;
+
+for (const role in people) people[role].forEach(p => {
+  const card = make("label"); card.className = "card";
+  const img = make("img"); img.src = p.photo; img.alt = p.name;
+  const radio = make("input"); radio.type = "radio"; radio.name = role; radio.value = p.name;
+  card.append(img, make("h3", p.name), make("p", "Born: " + p.born), radio);
+  $(role).append(card);
+});
+
+$("login").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+  .catch(() => say("Sign-in failed. Open this link in Chrome."));
+
+auth.onAuthStateChanged(async user => {
+  if (!user) return;
+  $("login").hidden = true;
+  if (user.email === ADMIN) showAdmin();
+  try {
+    const old = await db.collection("votes").doc(user.uid).get();
+    if (old.exists) say("You already voted. Thank you!");
+    else { $("form").hidden = false; say("Signed in as " + user.email); }
+  } catch (e) { say("Error. Please reload."); }
+});
+
+$("send").onclick = async () => {
+  const pick = r => document.querySelector("input[name=" + r + "]:checked");
+  const name = $("name").value.trim(), year = $("year").value;
+  if (!name || !year || !pick("king") || !pick("queen")) return alert("Fill in your name and year, and choose a King and a Queen.");
+  if (!confirm("You can vote only one time. Submit?")) return;
+  $("send").disabled = true;
+  try {
+    await db.collection("votes").doc(auth.currentUser.uid).set({
+      email: auth.currentUser.email, name, year,
+      king: pick("king").value, queen: pick("queen").value,
+      time: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    $("form").hidden = true; say("Thank you! Your vote is saved.");
+  } catch (e) { $("send").disabled = false; say("Vote not saved. Reload and check."); }
+};
+
+function showAdmin() {
+  $("admin").hidden = false;
+  db.collection("votes").onSnapshot(snap => {
+    const votes = snap.docs.map(d => d.data());
+    $("res").replaceChildren();
+    for (const role in people) people[role].forEach(p =>
+      $("res").append(make("li", p.name + ": " + votes.filter(v => v[role] === p.name).length)));
+    $("log").replaceChildren(...votes.map(v => make("li",
+      `${v.name} (${v.year}), ${v.email} → ${v.king}, ${v.queen} | ${v.time ? v.time.toDate().toLocaleString() : ""}`)));
+  });
+}
+</script>
+</body></html>
