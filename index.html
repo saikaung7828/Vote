@@ -57,7 +57,7 @@ for (const role in people) people[role].forEach(p => {
 });
 
 $("login").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
-  .catch(() => say("Sign-in failed. Open this link in Chrome."));
+  .catch(e => say("Sign-in failed: " + e.code));
 
 auth.onAuthStateChanged(async user => {
   if (!user) return;
